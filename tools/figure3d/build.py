@@ -144,14 +144,25 @@ def leg(sd,ank,yaw=8,pitch=0,pole=None):
     f0=RB['foot'+sd].tail_local-RB['foot'+sd].head_local;y0=math.atan2(f0.x,-f0.y)
     limb('upperleg01'+sd,'lowerleg01'+sd,'foot'+sd,Vector((ank[0]*sg,ank[1],ank[2])),Vector((pole[0]*sg,pole[1],pole[2])) if pole else toe,Vector((math.cos(y0),math.sin(y0),0)))
     setrot('foot'+sd,Quaternion(Zv,y)@Q(X,pitch)@Quaternion(Zv,-y0))   # + pitch points the toes down
-def arm(sd,wrist,pole,fd,pn,curl=.25,thumb=.5,clav=0):
+def lift_shoulder(sd,target,most=30):
+    """The collarbone and shoulder blade rise with the arm: nothing below 40 degrees, `most` degrees with the arm overhead."""
+    sg=1 if sd=='.L' else -1;base=PB['spine01'].matrix.to_quaternion()@RB['spine01'].matrix_local.to_quaternion().inverted()
+    setrot('clavicle'+sd,base);d=(target-PB['upperarm01'+sd].head).normalized();e=math.degrees(math.acos(max(-1,min(1,d.dot(base@Vector((0,0,-1)))))))
+    u=min(1,max(0,(e-40)/130));u=u*u*(3-2*u);setrot('clavicle'+sd,base@Q(Vector((0,1,0)),-most*u*sg));return base
+def spread_shoulder(sd,base,k):
+    """the shoulder joint takes part of the upper arm's swing, so the skin bends over a curve and not at one point"""
+    r0,r1=RB['upperarm01'+sd].head_local,RB['lowerarm01'+sd].head_local;h=PB['upperarm01'+sd].head;sw=(base@(r1-r0)).rotation_difference(k-h)
+    setrot('shoulder01'+sd,Quaternion().slerp(sw,.28)@base)
+def arm(sd,wrist,pole,fd,pn,curl=.25,thumb=.5,clav=None,rel=False):
     """wrist/pole/fd (fingers)/pn (palm faces) are for the left side; x is mirrored for the right"""
     sg=1 if sd=='.L' else -1;mr=lambda v:Vector((v[0]*sg,v[1],v[2]))
-    base=PB['spine01'].matrix.to_quaternion()@RB['spine01'].matrix_local.to_quaternion().inverted()
-    setrot('clavicle'+sd,base@Q(Vector((0,1,0)),-clav*sg))
+    """rel: the wrist is given from the shoulder, after the collarbone has moved"""
+    s0=PB['upperarm01'+sd].head.copy();base=lift_shoulder(sd,s0+mr(wrist) if rel else mr(wrist))
+    tgt=lambda:(PB['upperarm01'+sd].head+mr(wrist)) if rel else mr(wrist)
     w0,mid,idx,pk=[RB[n+sd].head_local for n in('wrist','finger3-1','finger2-1','finger5-1')]
     fr,ac=mid-w0,idx-pk;fd,pn=mr(fd),mr(pn);qh=rot(fr,fr.cross(ac)*sg,fd,pn)
-    q1,q2,k=limb('upperarm01'+sd,'lowerarm01'+sd,'wrist'+sd,mr(wrist),mr(pole))
+    q1,q2,k=limb('upperarm01'+sd,'lowerarm01'+sd,'wrist'+sd,tgt(),mr(pole))
+    spread_shoulder(sd,base,k);q1,q2,k=limb('upperarm01'+sd,'lowerarm01'+sd,'wrist'+sd,tgt(),mr(pole))
     dl=(PB['wrist'+sd].head-k).normalized();rel=qh@q2.inverted();d_=Vector((rel.x,rel.y,rel.z)).dot(dl);tw=Quaternion((rel.w,*(dl*d_)));tw.normalize()
     if tw.w<0: tw.negate()
     setrot('lowerarm02'+sd,Quaternion().slerp(tw,.6)@q2);setrot('wrist'+sd,qh)
@@ -227,6 +238,18 @@ def ankle_for(ball,yaw,pitch,sd='.L'):
     """where the ankle must be for the ball of the foot to land on `ball` with the heel lifted by `pitch`"""
     r0=RB['foot.L'];f0=r0.tail_local-r0.head_local;y0=math.atan2(f0.x,-f0.y)
     return Vector(ball)-(Quaternion(Zv,math.radians(yaw))@Q(X,pitch)@Quaternion(Zv,-y0))@(RB['toe3-1.L'].head_local-r0.head_local)
+def look(up,left):
+    """rotation of a body part from the way its top and its left side point"""
+    u=Vector(up).normalized();l=Vector(left);l=(l-u*l.dot(u)).normalized();return Matrix((l,u.cross(l),u)).transposed().to_quaternion()
+def stack(hip,pel,chest,gaze,follow):
+    """Trunk from two frames. hip: midpoint of the hips; pel, chest: (up, left) directions; gaze: point the eyes turn to;
+    follow: 0 looks straight ahead, 1 turns fully to the gaze (never more than 55 degrees off the chest)"""
+    qp,qc=look(*pel),look(*chest);S_=lambda t:qp.slerp(qc,t)
+    PB['root'].matrix=Matrix.Translation(Vector(hip))@qp.to_matrix().to_4x4()@Matrix.Translation(-hip0)@RB['root'].matrix_local;upd()
+    setrot('spine04',S_(.3));setrot('spine03',S_(.5));setrot('spine02',S_(.75));setrot('spine01',qc)
+    ahead=(qc@Vector((0,-1,0))).normalized();h=PB['head'].head;to=(Vector(gaze)-h).normalized();turn=ahead.rotation_difference(to);an=math.degrees(turn.angle)
+    part=follow*min(1,55/max(an,1e-3));qt=Quaternion().slerp(turn,part);setrot('neck01',Quaternion().slerp(qt,.45)@qc);setrot('head',qt@qc)
+SHOULDERS=(RB['upperarm01.L'].head_local+RB['upperarm01.R'].head_local)/2
 def bell_at(pos,q): kb.matrix_world=Matrix.Translation(pos)@q.to_matrix().to_4x4();upd()
 SPS=30                         # stored steps a second; the page runs a smooth curve through them
 BAR=.160                       # ball centre to the middle of the handle
@@ -236,17 +259,17 @@ def hand_frame(sd):
     w0,mid,idx,pk=[RB[n+sd].head_local for n in('wrist','finger3-1','finger2-1','finger5-1')]
     sg=1 if sd=='.L' else -1;fr=mid-w0;fd=(R_@fr).normalized();pn=(R_@(fr.cross(idx-pk)*sg)).normalized();return p.head.copy(),fd,(pn-fd*pn.dot(fd)).normalized()
 def grip(w,fd,pn): return w+fd*(KNUCK+.010)+pn*.030      # where the bar sits in a closed hand
-def bell_in_hand(sd,flip):
-    """flip 0: the bell hangs from the fingers; 125: it rests on the back of the forearm"""
-    w,fd,pn=hand_frame(sd);f=math.radians(flip);g=grip(w,fd,pn);d=(fd*math.cos(f)-pn*math.sin(f)).normalized();x_=fd.cross(pn).normalized()
+def bell_in_hand(sd,d):
+    """d: which way the ball lies from the handle. The hand turns round the handle, so this changes far less than the hand does"""
+    w,fd,pn=hand_frame(sd);g=grip(w,fd,pn);d=Vector(d).normalized();x_=fd.cross(pn);x_=(x_-d*x_.dot(d)).normalized()
     z_=-d;bell_at(g+d*BAR,Matrix((x_,z_.cross(x_),z_)).transposed().to_quaternion())
 class API: pass
 api=API()
-for k_ in('Vector','Quaternion','Q','torso','leg','arm','shoulder','reset','PB','RB','goblet_pose','bell_at','bell_in_hand','grip','toes','ankle_for','math','upd','LEN','KNUCK','BAR','AN'): setattr(api,k_,globals()[k_])
+for k_ in('Vector','Quaternion','Q','torso','leg','arm','shoulder','reset','PB','RB','goblet_pose','bell_at','bell_in_hand','grip','toes','ankle_for','stack','math','upd','LEN','KNUCK','BAR','AN'): setattr(api,k_,globals()[k_])
 import kbmoves
 # --- figure data: decimated mesh, four weights a vertex, only the bones the poses drive
 DRIVEN=['root','spine04','spine03','spine02','spine01','neck01','neck03','head']+[n+sd for sd in('.L','.R') for n in
-    ['clavicle','upperarm01','lowerarm01','lowerarm02','wrist']+['finger%d-%d'%(f,j) for f in range(1,6) for j in(1,2,3)]+['upperleg01','lowerleg01','foot','toe3-1']]
+    ['clavicle','shoulder01','upperarm01','lowerarm01','lowerarm02','wrist']+['finger%d-%d'%(f,j) for f in range(1,6) for j in(1,2,3)]+['upperleg01','lowerleg01','foot','toe3-1']]
 def driver(n):
     if n[:3]=='toe': return 'toe3-1'+n[-2:]
     b=RB[n]
@@ -325,7 +348,10 @@ def check():
         s_,w=max((max((a_-b_).length for a_,b_ in zip(v,v[1:])),k) for k,v in tr.items())
         print('CHK',id_,'frames',n,'| planted drift mm',{k:round(v,1) for k,v in drift.items()},'| lowest point mm',round(low*1000),part,'@',round(at/SPS,2),'s | bell clearance mm',round(bl*1000) if bl<9 else '-','| fastest',round(s_*SPS,1),'m/s',w)
 if __name__=='__main__':
-    if 'info' in sys.argv:
+    if 'joints' in sys.argv:      # joints MOVE KEY...: where the shoulders, elbows and hands are
+        for k in sys.argv[3:]:
+            reset();kbmoves.MOVES[sys.argv[2]]['pose'](api,float(k));print('J',k,{n:[round(x,2) for x in PB[n].head] for n in('upperarm01.L','upperarm01.R','lowerarm01.R','wrist.R','lowerleg01.R','head','wrist.L')})
+    elif 'info' in sys.argv:
         reset();[print('REST',n,[round(x,3) for x in PB[n].head]) for n in('root','upperleg01.L','lowerleg01.L','foot.L','toe3-1.L','spine01','upperarm01.L','lowerarm01.L','wrist.L','finger3-1.L','head')];print('REST',LEN,KNUCK,[round(x,3) for x in PB['toe3-1.L'].tail])
     elif 'check' in sys.argv: check()
     else: export()

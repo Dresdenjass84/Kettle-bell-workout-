@@ -12,7 +12,7 @@ A phone-first web app for timed kettlebell circuits. It's for Jass, who trains a
 |---|---|
 | `index.html` | The whole app: CSS, markup and JS in one file, about 1,000 lines |
 | `manifest.webmanifest` | Settings that make it installable: name, icons, full screen, portrait |
-| `sw.js` | Service worker for offline use. Fetches from the network first and falls back to its cache. Its cache name is `kb-v9`. It also precaches the font files, so the app looks right offline |
+| `sw.js` | Service worker for offline use. Fetches from the network first and falls back to its cache. Its cache name is `kb-v10`. It also precaches the font files, so the app looks right offline |
 | `fonts/` | Self-hosted Barlow and Barlow Condensed (Latin subset, woff2), with the font licence in `OFL.txt` |
 | `icon-192.png`, `icon-512.png` | App icons: an orange kettlebell on dark `#101216` |
 | `netlify.toml` | Netlify settings: publish the repo root, no build, never cache `sw.js`, and security headers (CSP, nosniff, no referrer, permissions policy) for every file, and a one-year cache for `fonts/` |
@@ -170,3 +170,4 @@ Reviewed on 2026-11-14. The app is a static page in Chrome's sandbox: it opens n
 - **2026-11-22:** kit setting (16 kg bell, chair), bell weight per move shown in the preview, player and voice, 16 calisthenics moves with ladders, chairs drawn in the figures, contact pinning and a pose solver in the figure engine. Cache bumped to `kb-v7`.
 - **2026-12-27:** 3D figure trial for five moves, with muscle highlighting, an On/Off setting and a trial workout. Cache bumped to `kb-v8`.
 - **2026-12-27:** smoother 3D movement after Jass found it jittery: swings and cleans slow before turning round, stored steps are joined by a curve, and drawing follows the screen's own refresh rate. Cache bumped to `kb-v9`.
+- **2026-12-27:** 3D fixes after Jass's second look. Turkish get-up: the collarbone and shoulder blade now rise with the arm, and the trunk stacks the bell shoulder over the supporting arm. Clean, squat, press: the parts overlap instead of stopping between each, and the hand turns round the handle smoothly. Cache bumped to `kb-v10`.

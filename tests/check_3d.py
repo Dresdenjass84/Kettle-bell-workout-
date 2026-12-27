@@ -29,7 +29,7 @@ with sync_playwright() as p:
     # smoothness: hardest jolt (m/s2) on any joint or the bell, at 60 drawings a second and across the loop's join
     j=pg.evaluate('''ids=>ids.map(id=>{const F=KB.fig3d,N=['bell','wrist.L','wrist.R','head','root','lowerleg01.L','lowerleg01.R','foot.L','foot.R'];F.show(id,false);const D=F.durOf(id),n=Math.round(D*60),P=[];for(let i=0;i<n;i++)P.push(F.points(i/n*D,N));
       let m=0;for(let i=0;i<n;i++)for(let k=0;k<N.length;k++)m=Math.max(m,3600*Math.hypot(...[0,1,2].map(c=>P[(i+1)%n][k][c]-2*P[i][k][c]+P[(i+n-1)%n][k][c])));return Math.round(m)})''',IDS)
-    ok('no move jolts',all(v<=lim for v,lim in zip(j,[60,15,15,60,200])),dict(zip(IDS,j)))
+    ok('no move jolts',all(v<=lim for v,lim in zip(j,[60,15,15,60,60])),dict(zip(IDS,j)))
     pg.click('nav >> text=Moves'); pg.click('#m-filter >> text=3D trial')
     ok('the 3D filter lists five moves',pg.locator('#m-list .mrow').count()==5); pg.screenshot(path=os.path.join(OUT,'3d_moves.png'))
     for i,id_ in enumerate(IDS):
