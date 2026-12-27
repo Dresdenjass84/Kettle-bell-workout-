@@ -126,6 +126,10 @@ nav.tabs svg{width:24px;height:24px}
   </div>
   <p class="hint" id="kit-hint"></p>
 
+  <div class="lbl">3D figure (trial)</div>
+  <div class="chips" id="c-3d"></div>
+  <p class="hint" id="d3-hint"></p>
+
   <div class="lbl">Length</div>
   <div class="chips" id="c-len"></div>
 
@@ -186,6 +190,8 @@ nav.tabs svg{width:24px;height:24px}
   <h1>Moves</h1>
   <p class="sub">Tap a move to see it in action.</p>
   <div class="chips" id="m-filter" style="margin-top:14px"></div>
+  <button class="btn hide" id="b-trial" style="margin-top:12px">Start the 3D trial workout</button>
+  <p class="hint hide" id="trial-hint">20 minutes: the five 3D moves, 40 s on and 20 s off, two rounds. Nothing else in the workout uses 3D. Your battery and picture smoothness show at the end.</p>
   <div class="card" id="m-list" style="margin-top:12px;padding:4px 8px"></div>
 </div>
 
@@ -194,6 +200,7 @@ nav.tabs svg{width:24px;height:24px}
   <h1 style="text-align:center" id="d-title">Workout complete</h1>
   <p class="sub" style="text-align:center" id="d-sub"></p>
   <div class="stats" id="d-stats"></div>
+  <p class="hint hide" id="d-3d" style="text-align:center"></p>
   <div class="card rate" id="d-rate">
     <b>How hard was that?</b>
     <div class="row" id="d-rate-btns"><button class="chip" data-r="easy">Too easy</button><button class="chip" data-r="right">About right</button><button class="chip" data-r="hard">Too hard</button></div>
@@ -361,15 +368,34 @@ function poseAt(m,t){
 // Animated figure registry
 const anims=new Map();let animRAF=0;
 function animate(svg,m,opt){
-  const draw=makeFig(svg,opt);draw.setChair(m);if(opt&&opt.trail)draw.setTrail(m);anims.set(svg,{m,draw,t0:performance.now(),clock:opt&&opt.clock});
-  draw(m.kf[0][0],m.view,m.cx);
+  const draw=makeFig(svg,opt);draw.setChair(m);if(opt&&opt.trail)draw.setTrail(m);anims.set(svg,{m,draw,t0:performance.now(),clock:opt&&opt.clock,side:opt&&opt.side,bell:opt&&opt.bell});
+  draw(m.kf[0][0],m.view,m.cx);place3d(svg);
   if(!animRAF)animRAF=requestAnimationFrame(tick);
 }
-function stopAnim(svg){anims.delete(svg);}
+function stopAnim(svg){anims.delete(svg);drop3d(svg);}
 function tick(now){
-  for(const [svg,a] of anims){if(!svg.isConnected){anims.delete(svg);continue;}a.draw(poseAt(a.m,a.clock?a.clock():(now-a.t0)/1000),a.m.view,a.m.cx);}
+  for(const [svg,a] of anims){if(!svg.isConnected){anims.delete(svg);continue;}
+    if(F3&&F3.host===svg){if(!F3.lost){F3.draw(a.clock?a.clock():(now-a.t0)/1000,now);continue;}drop3d(svg);}
+    a.draw(poseAt(a.m,a.clock?a.clock():(now-a.t0)/1000),a.m.view,a.m.cx);}
   animRAF=anims.size?requestAnimationFrame(tick):0;
 }
+/* ---- 3D figure (trial) ----
+   Moves that fig3d/figure.kb3 knows are drawn in 3D on a canvas that stands in for the SVG. Everything else, and any
+   failure (old phone, missing file, lost graphics), keeps the stick figure. Timing always comes from the same clock. */
+let F3=null,F3load=null;
+const has3d=m=>!!(settings.fig3d&&F3&&!F3.lost&&F3.has(m.id));
+function load3d(){
+  if(F3load||!settings.fig3d)return F3load;
+  return F3load=import('./fig3d/fig3d.js').then(x=>x.load()).then(f=>{F3=f;F3.host=null;anims.forEach((a,svg)=>place3d(svg));if(!$('v-moves').classList.contains('hide'))renderMoves();}).catch(()=>{});
+}
+function place3d(svg){
+  const a=anims.get(svg);if(!a||!has3d(a.m)){drop3d(svg);return;}
+  if(F3.host&&F3.host!==svg)drop3d(F3.host);
+  F3.host=svg;svg.classList.remove('hide');F3.canvas.setAttribute('class',svg.getAttribute('class')+' fig3d');svg.classList.add('hide');
+  if(F3.canvas.previousSibling!==svg)svg.after(F3.canvas);
+  F3.show(a.m.id,a.side!=='L',a.bell); // poses are stored for the left side, facing left; flipped they face right like the stick figures
+}
+function drop3d(svg){if(F3&&F3.host===svg){F3.host=null;F3.canvas.remove();svg.classList.remove('hide');}}
 function staticFig(svg,m,opt){const draw=makeFig(svg,opt);draw.setChair(m);const i=m.thumb!=null?m.thumb:Math.min(1,m.kf.length-1);draw(m.kf[i][0],m.view,m.cx);}
 
 /* ================= Poses ================= */
@@ -781,7 +807,7 @@ function say(text,quick){
 
 /* ================= Settings + setup UI ================= */
 const PRESETS=[[30,30,'30 / 30'],[40,20,'40 / 20'],[45,15,'45 / 15'],[50,10,'50 / 10'],['c','c','Custom']];
-const settings=Object.assign({mins:20,focus:'full',preset:1,work:40,rest:20,rr:60,voice:true,beep:true,diff:'hard',cxVoice:'step',fin:true,kg16:false,chair:true},store.get('settings',{}));
+const settings=Object.assign({mins:20,focus:'full',preset:1,work:40,rest:20,rr:60,voice:true,beep:true,diff:'hard',cxVoice:'step',fin:true,kg16:false,chair:true,fig3d:true},store.get('settings',{}));
 const $=id=>document.getElementById(id);
 function saveSettings(){store.set('settings',settings);}
 function chipRow(host,items,isOn,onTap,cls){host.innerHTML='';items.forEach((it,i)=>{const b=document.createElement('button');b.className='chip'+(isOn(it,i)?' on':'');b.textContent=it.label;b.onclick=()=>{onTap(it,i);};host.appendChild(b);});}
@@ -793,6 +819,8 @@ function renderSetup(){
   $('cw').textContent=settings.work+'s';$('cr').textContent=settings.rest+'s';
   chipRow($('c-rr'),[30,45,60,90,120].map(v=>({v,label:v+'s'})),it=>it.v===settings.rr,it=>{settings.rr=it.v;saveSettings();renderSetup();});
   $('t-kg16').classList.toggle('on',settings.kg16);$('t-chair').classList.toggle('on',settings.chair);
+  chipRow($('c-3d'),[[true,'On'],[false,'Off']].map(([v,label])=>({v,label})),it=>it.v===settings.fig3d,it=>{settings.fig3d=it.v;saveSettings();renderSetup();load3d();});
+  $('d3-hint').textContent=settings.fig3d?'Five moves show a 3D figure with the working muscles in red and the helping ones in orange. See them under Moves, 3D trial.':'Every move shows the stick figure.';
   $('kit-hint').textContent='The 10 kg bell is always included. '+(settings.kg16?'Legs, swings and rows use the 16 kg; overhead, rotational and arm moves stay on the 10 kg. ':'')+(settings.chair?'Chair moves are included: use a sturdy chair against a wall.':'Moves that need a chair are left out.');
   $('t-voice').classList.toggle('on',settings.voice);$('t-beep').classList.toggle('on',settings.beep);
   chipRow($('c-diff'),DIFFS.map(([v,label])=>({v,label})),it=>it.v===settings.diff,it=>{settings.diff=it.v;saveSettings();renderSetup();});
@@ -883,11 +911,13 @@ function openMove(m){
 /* ================= Moves library ================= */
 let moveFilter='all';
 function renderMoves(){
-  chipRow($('m-filter'),[['all','All'],['full','Full body'],['legs','Legs'],['upper','Upper'],['core','Core']].map(([v,label])=>({v,label})),it=>it.v===moveFilter,it=>{moveFilter=it.v;renderMoves();});
+  if(moveFilter==='3d'&&!(F3&&settings.fig3d))moveFilter='all';
+  ['b-trial','trial-hint'].forEach(k=>$(k).classList.toggle('hide',moveFilter!=='3d'));
+  chipRow($('m-filter'),[['all','All'],['full','Full body'],['legs','Legs'],['upper','Upper'],['core','Core']].concat(F3&&settings.fig3d?[['3d','3D trial']]:[]).map(([v,label])=>({v,label})),it=>it.v===moveFilter,it=>{moveFilter=it.v;renderMoves();});
   const list=$('m-list');list.innerHTML='';
-  MOVES.filter(m=>moveFilter==='all'||m.areas.includes(moveFilter)).forEach(m=>{
+  MOVES.filter(m=>moveFilter==='all'||(moveFilter==='3d'?has3d(m):false)||m.areas.includes(moveFilter)).forEach(m=>{
     const row=document.createElement('div');row.className='mrow';row.style.cursor='pointer';row.appendChild(thumbSvg(m));
-    row.insertAdjacentHTML('beforeend','<div class="nm"><b>'+m.name+(m.calls?'<span class="tag">Complex</span>':'')+(m.need&&m.need.includes('chair')?'<span class="tag">Chair</span>':'')+(m.uni?'<span class="tag">L + R</span>':'')+'</b><small>'+m.areas.map(a=>FOCUSNAME[a]).join(' · ')+'</small></div>');
+    row.insertAdjacentHTML('beforeend','<div class="nm"><b>'+m.name+(m.calls?'<span class="tag">Complex</span>':'')+(m.need&&m.need.includes('chair')?'<span class="tag">Chair</span>':'')+(m.uni?'<span class="tag">L + R</span>':'')+(has3d(m)?'<span class="tag">3D</span>':'')+'</b><small>'+m.areas.map(a=>FOCUSNAME[a]).join(' · ')+'</small></div>');
     row.onclick=()=>openMove(m);list.appendChild(row);
   });
 }
@@ -924,7 +954,25 @@ function startWorkout(){
   initAudio();
   PL.seq=sequence(WK);PL.i=0;PL.doneSecs=0;PL.startedAt=Date.now();PL.total=PL.seq.reduce((a,s)=>a+s.dur,0);
   $('player').classList.add('show');document.body.style.overflow='hidden';
+  if(F3)Object.assign(F3.stats,{frames:0,secs:0,slow:0,prev:0});battery().then(b=>PL.batt=b);
   wakeOn();enter(0);resume();
+}
+// Battery level as a whole percentage, or null where the browser doesn't say
+async function battery(){try{const b=await navigator.getBattery();return b.charging?null:Math.round(b.level*100);}catch(e){return null;}}
+/* The 3D trial: a fixed 20-minute workout of the 3D moves, so runs with 3D on and off can be compared like for like. */
+function trialWorkout(){
+  const W=40,R=20,RR=60,rounds=2,ids=['swing2','gobsquat','pushup','tgu','x_csp'],S=ids.reduce((a,id)=>a+(ALL[id].uni?2:1),0);
+  const cfg={mins:20,focus:'full',work:W,rest:R,rr:RR,diff:'std',fin:false,kit:{kg16:settings.kg16,chair:settings.chair}};KIT=cfg.kit;
+  const left=cfg.mins*60-READY-SET-(rounds*(S*W+(S-1)*R)+(rounds-1)*RR),w=Math.round(left*.55);
+  const warm=WARM_BY.full.slice(0,5).map(id=>({id,dur:0})),cool=['c_fold','c_child','c_cobra','c_knees'].map(id=>({id,dur:0}));spread(warm,w);spread(cool,left-w);
+  return {cfg,warm,circuits:[{moves:ids,ladders:ids.map(id=>[id,id]),rounds}],cool,plan:{c:1,r:rounds,S},fin:null};
+}
+$('b-trial').onclick=()=>{WK=trialWorkout();startWorkout();};
+async function show3dStats(){
+  const el=$('d-3d'),s=F3&&F3.stats,from=PL.batt,to=await battery(),t=[];
+  if(s&&s.secs>5)t.push('3D figure: '+(s.frames/s.secs).toFixed(0)+' frames a second (30 is the target), '+(100*s.slow/s.frames).toFixed(1)+'% slow frames.');
+  if(from!=null&&to!=null)t.push('Battery: '+from+'% at the start, '+to+'% now.');
+  el.textContent=t.join(' ');el.classList.toggle('hide',!t.length);
 }
 function enter(i){
   PL.i=i;const it=PL.seq[i];PL.left=it.dur;PL.lastWhole=Math.ceil(it.dur);PL.stepKey=-1;
@@ -936,7 +984,7 @@ function enter(i){
   $('p-name').textContent=m?(isRest?'Next: ':'')+m.name:'';
   const kgEl=$('p-kg'),kk=m&&WK.cfg.kit.kg16&&(it.k==='work'||it.k==='fin'||!it.id)?kgOf(m,WK.cfg.kit):0;kgEl.textContent=kk?kk+' KG':'';kgEl.classList.toggle('hide',!kk);
   const sd=$('p-side');if(showIt&&showIt.side){sd.textContent=showIt.side==='L'?'LEFT':'RIGHT';sd.classList.remove('hide');}else sd.classList.add('hide');
-  const fig=$('p-fig');if(m){fig.style.visibility='visible';animate(fig,m,{near:'#ffffff',bell:it.k==='work'||it.k==='fin'?'#ffd166':'#ff9a5c',ground:'rgba(255,255,255,.35)',clock:it.k==='work'?workClock:null,trail:1});}else{fig.style.visibility='hidden';stopAnim(fig);}
+  const fig=$('p-fig');if(m){fig.style.visibility='visible';animate(fig,m,{near:'#ffffff',bell:it.k==='work'||it.k==='fin'?'#ffd166':'#ff9a5c',ground:'rgba(255,255,255,.35)',clock:it.k==='work'?workClock:null,trail:1,side:showIt.side});}else{fig.style.visibility='hidden';stopAnim(fig);}
   $('p-cues').innerHTML=m?(m.calls?'<div class="steps">'+m.calls.map(c=>'<span>'+c[1]+'</span>').join('')+'</div>':'')+m.cues.slice(0,m.calls?2:3).map(c=>'<div>'+c+'</div>').join(''):'';
   const nx=it.next;
   $('p-next').textContent=(!isRest&&nx&&it.k!=='ready')?'Then: '+nameWithSide(nx):'';
@@ -1028,7 +1076,7 @@ function finish(complete){
   $('d-sub').textContent=FOCUSNAME[WK.cfg.focus]+' · '+new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   $('d-stats').innerHTML='<div class="stat"><b>'+fmt(entry.secs)+'</b><small>Time</small></div><div class="stat"><b>'+doneWork.length+'</b><small>Work sets</small></div><div class="stat"><b>'+Math.round(doneWork.reduce((a,s)=>a+s.dur,0)/60)+'</b><small>Work min</small></div>';
   $('d-moves').innerHTML=(entry.moves.length?entry.moves:['—']).map(id=>'<div class="simple"><span>'+esc(ALL[id]?ALL[id].name:id)+'</span><span>'+(ALL[id]&&ALL[id].uni?'L + R':'')+'</span></div>').join('');
-  show('done');
+  show3dStats();show('done');
 }
 /* ================= "How hard was that?" =================
    One answer moves one setting one step for next time. Too easy: difficulty first (harder moves),
@@ -1064,8 +1112,8 @@ $('b-start').onclick=startWorkout;
 $('b-done').onclick=()=>show('history');
 
 /* expose for testing */
-window.KB={MOVES,WARM,COOL,ALL,buildWorkout,sequence,fitPlan,fk,setSpeed:s=>SPEED=s,PL,poseAt,makeFig,swapMove,stepAt,settings,nudge,chairX,CH};
-renderSetup();
+window.KB={MOVES,WARM,COOL,ALL,buildWorkout,sequence,fitPlan,fk,setSpeed:s=>SPEED=s,PL,poseAt,makeFig,swapMove,stepAt,settings,nudge,chairX,CH,trialWorkout,load3d,get fig3d(){return F3;}};
+renderSetup();load3d();
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');}catch(e){}
 </script>
 </body>
