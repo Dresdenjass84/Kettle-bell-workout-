@@ -12,7 +12,7 @@ A phone-first web app for timed kettlebell circuits. It's for Jass, who trains a
 |---|---|
 | `index.html` | The whole app: CSS, markup and JS in one file, about 1,000 lines |
 | `manifest.webmanifest` | Settings that make it installable: name, icons, full screen, portrait |
-| `sw.js` | Service worker for offline use. Fetches from the network first and falls back to its cache. Its cache name is `kb-v8`. It also precaches the font files, so the app looks right offline |
+| `sw.js` | Service worker for offline use. Fetches from the network first and falls back to its cache. Its cache name is `kb-v9`. It also precaches the font files, so the app looks right offline |
 | `fonts/` | Self-hosted Barlow and Barlow Condensed (Latin subset, woff2), with the font licence in `OFL.txt` |
 | `icon-192.png`, `icon-512.png` | App icons: an orange kettlebell on dark `#101216` |
 | `netlify.toml` | Netlify settings: publish the repo root, no build, never cache `sw.js`, and security headers (CSP, nosniff, no referrer, permissions policy) for every file, and a one-year cache for `fonts/` |
@@ -93,7 +93,7 @@ A phone-first web app for timed kettlebell circuits. It's for Jass, who trains a
 Jass agreed on 2026-12-27 to go beyond a single file for this, and to start with a five-move trial on a branch. Five moves (`swing2`, `gobsquat`, `pushup`, `tgu`, `x_csp`) are drawn in 3D with the working muscles in red and the helping ones in orange. **Whether to convert the rest depends on how the trial runs on Jass's phone.**
 
 - **Loading:** `load3d()` imports `fig3d/fig3d.js` in the background. Any failure keeps the stick figure, including on `file://`, where modules can't load.
-- **Drawing:** `place3d(svg)` swaps in one shared canvas for the SVG when `has3d(m)`; `drop3d(svg)` puts the SVG back. `tick()` passes the canvas the same clock, so pausing and voice calls work the same way. It draws at 30 frames a second and stops while paused.
+- **Drawing:** `place3d(svg)` swaps in one shared canvas for the SVG when `has3d(m)`; `drop3d(svg)` puts the SVG back. `tick()` passes the canvas the same clock, so pausing and voice calls work the same way. It draws on every screen refresh (every second one above 90 Hz), backs off if the phone is slow (`due()` in `fig3d.js`), and stops while paused.
 - **Sides:** poses are baked for the left and the canvas is flipped for the right.
 - **Timing:** the baked length must equal the total of the move's `kf` seconds. If you change `kf`, rebuild (see `tools/figure3d/README.md`).
 - **Setting:** `settings.fig3d`, on by default. Thumbnails are still stick figures.
@@ -169,3 +169,4 @@ Reviewed on 2026-11-14. The app is a static page in Chrome's sandbox: it opens n
 - **2026-11-14:** fonts self-hosted instead of loaded from Google Fonts, CSP tightened to the site's own files only, fonts precached for offline use. Cache bumped to `kb-v6`.
 - **2026-11-22:** kit setting (16 kg bell, chair), bell weight per move shown in the preview, player and voice, 16 calisthenics moves with ladders, chairs drawn in the figures, contact pinning and a pose solver in the figure engine. Cache bumped to `kb-v7`.
 - **2026-12-27:** 3D figure trial for five moves, with muscle highlighting, an On/Off setting and a trial workout. Cache bumped to `kb-v8`.
+- **2026-12-27:** smoother 3D movement after Jass found it jittery: swings and cleans slow before turning round, stored steps are joined by a curve, and drawing follows the screen's own refresh rate. Cache bumped to `kb-v9`.

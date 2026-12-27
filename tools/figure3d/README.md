@@ -27,7 +27,7 @@ $PY tools/figure3d/figure.py
 1. Edit `kbmoves.py`. Pose the **left** side; the app flips the picture for the right.
 2. Give `seg` one entry per keyframe in the app's `kf`, with the same seconds, so the figure stays in step with the voice calls.
 3. `$PY tools/figure3d/build.py check` (add move IDs to check only those). Planted feet and hands should drift by a few mm at most, and the lowest point should be within about 10 mm of the floor.
-4. `$PY tools/figure3d/build.py`, then `python3 tests/check_3d.py`, and look at `tests/out/3d_*.png`.
+4. `$PY tools/figure3d/build.py`, then `python3 tests/check_3d.py` (which also fails if a move jolts), and look at `tests/out/3d_*.png`.
 5. Bump the cache name in `sw.js`.
 
 ## three.js

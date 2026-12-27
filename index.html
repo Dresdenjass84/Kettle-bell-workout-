@@ -375,7 +375,7 @@ function animate(svg,m,opt){
 function stopAnim(svg){anims.delete(svg);drop3d(svg);}
 function tick(now){
   for(const [svg,a] of anims){if(!svg.isConnected){anims.delete(svg);continue;}
-    if(F3&&F3.host===svg){if(!F3.lost){F3.draw(a.clock?a.clock():(now-a.t0)/1000,now);continue;}drop3d(svg);}
+    if(F3&&F3.host===svg){if(!F3.lost){F3.draw(a.clock?a.clock(now):(now-a.t0)/1000,now);continue;}drop3d(svg);}
     a.draw(poseAt(a.m,a.clock?a.clock():(now-a.t0)/1000),a.m.view,a.m.cx);}
   animRAF=anims.size?requestAnimationFrame(tick):0;
 }
@@ -970,7 +970,7 @@ function trialWorkout(){
 $('b-trial').onclick=()=>{WK=trialWorkout();startWorkout();};
 async function show3dStats(){
   const el=$('d-3d'),s=F3&&F3.stats,from=PL.batt,to=await battery(),t=[];
-  if(s&&s.secs>5)t.push('3D figure: '+(s.frames/s.secs).toFixed(0)+' frames a second (30 is the target), '+(100*s.slow/s.frames).toFixed(1)+'% slow frames.');
+  if(s&&s.secs>5)t.push('3D figure: '+(s.frames/s.secs).toFixed(0)+' frames a second (this screen can show '+s.target+'), '+(100*s.slow/s.frames).toFixed(1)+'% slow frames.');
   if(from!=null&&to!=null)t.push('Battery: '+from+'% at the start, '+to+'% now.');
   el.textContent=t.join(' ');el.classList.toggle('hide',!t.length);
 }
@@ -994,7 +994,7 @@ function enter(i){
   updateTime();
 }
 // Seconds into the current interval, smoothed between timer ticks. Drives the figure during work so it matches the voice and stops on pause.
-function workClock(){const it=PL.seq[PL.i];return Math.max(0,it.dur-PL.left+(PL.running?(performance.now()-PL.last)/1000*SPEED:0));}
+function workClock(now=performance.now()){const it=PL.seq[PL.i];return Math.max(0,it.dur-PL.left+(PL.running?(now-PL.last)/1000*SPEED:0));}
 // Which step of a complex the figure is on at t seconds: n = rep number, idx = index into m.calls
 function stepAt(m,t){
   const tot=m.kf.reduce((a,f)=>a+f[1],0), n=Math.floor(t/tot), tt=t-n*tot;

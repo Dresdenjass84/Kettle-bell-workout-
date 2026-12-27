@@ -169,7 +169,7 @@ def goblet_pose(s,br=0):
     for p in PB: p.matrix_basis=Matrix()
     upd()
     lean=2+31*s
-    hy=-.012+.205*s+.02*math.sin(math.pi*s); hz=.950-(.950-.462)*s
+    hy=-.012+.205*s+.02*math.sin(math.pi*s); hz=.938-(.938-.462)*s
     d=Vector((0,hy,hz))
     rq=Q(X,lean-1)
     M_=Matrix.Translation(d)@rq.to_matrix().to_4x4()@Matrix.Translation(-hip0)
@@ -228,6 +228,7 @@ def ankle_for(ball,yaw,pitch,sd='.L'):
     r0=RB['foot.L'];f0=r0.tail_local-r0.head_local;y0=math.atan2(f0.x,-f0.y)
     return Vector(ball)-(Quaternion(Zv,math.radians(yaw))@Q(X,pitch)@Quaternion(Zv,-y0))@(RB['toe3-1.L'].head_local-r0.head_local)
 def bell_at(pos,q): kb.matrix_world=Matrix.Translation(pos)@q.to_matrix().to_4x4();upd()
+SPS=30                         # stored steps a second; the page runs a smooth curve through them
 BAR=.160                       # ball centre to the middle of the handle
 def hand_frame(sd):
     """fingers direction and palm normal of the posed hand, in world space"""
@@ -291,7 +292,7 @@ def export():
         bones=[dict(n=n,p=ix[parent(n)] if parent(n) else -1,t=[round(x,5) for x in rest[n].to_translation()],q=[round(x,5) for x in(lambda q:(q.x,q.y,q.z,q.w))(rest[n].to_quaternion())]) for n in DRIVEN],moves={})
     i16=lambda a_:np.clip(np.array(a_)*32767,-32767,32767).round().astype('i2')
     for id_,mv in kbmoves.MOVES.items():
-        tot=sum(d for d,_ in mv['seg']);n=max(2,round(tot*24));R_=[];RP=[];BP=[];BQ=[]
+        tot=sum(d for d,_ in mv['seg']);n=max(2,round(tot*SPS));R_=[];RP=[];BP=[];BQ=[]
         for f in range(n):
             reset();mv['pose'](api,kbmoves.phase(mv,f/n*tot));L=locals_()
             R_.append([(lambda q:(q.x,q.y,q.z,q.w))(L[b].to_quaternion()) for b in DRIVEN]);RP.append(L['root'].to_translation()[:])
@@ -312,7 +313,7 @@ def check():
     names=['foot.L','foot.R','toe3-1.L','toe3-1.R','wrist.L','wrist.R','lowerleg01.L','lowerleg01.R','lowerarm01.L','lowerarm01.R','head','root']
     for id_,mv in kbmoves.MOVES.items():
         if len(sys.argv)>2 and id_ not in sys.argv: continue
-        tot=sum(d for d,_ in mv['seg']);n=round(tot*24);tr={k:[] for k in names};low=9;at=0;bl=9
+        tot=sum(d for d,_ in mv['seg']);n=round(tot*SPS);tr={k:[] for k in names};low=9;at=0;bl=9
         for f in range(n+1):
             reset();mv['pose'](api,kbmoves.phase(mv,f/n*tot if f<n else 0))
             for k in names: tr[k].append(PB[k].head.copy())
@@ -322,7 +323,7 @@ def check():
                 e.to_mesh_clear();bl=min(bl,kb.matrix_world.translation.z-.082) if mv.get('bell',True) else bl
         drift={k:max((p-tr[k][0]).length for p in tr[k])*1000 for k in mv.get('fixed',[])}
         s_,w=max((max((a_-b_).length for a_,b_ in zip(v,v[1:])),k) for k,v in tr.items())
-        print('CHK',id_,'frames',n,'| planted drift mm',{k:round(v,1) for k,v in drift.items()},'| lowest point mm',round(low*1000),part,'@',round(at/24,2),'s | bell clearance mm',round(bl*1000) if bl<9 else '-','| fastest',round(s_*24,1),'m/s',w)
+        print('CHK',id_,'frames',n,'| planted drift mm',{k:round(v,1) for k,v in drift.items()},'| lowest point mm',round(low*1000),part,'@',round(at/SPS,2),'s | bell clearance mm',round(bl*1000) if bl<9 else '-','| fastest',round(s_*SPS,1),'m/s',w)
 if __name__=='__main__':
     if 'info' in sys.argv:
         reset();[print('REST',n,[round(x,3) for x in PB[n].head]) for n in('root','upperleg01.L','lowerleg01.L','foot.L','toe3-1.L','spine01','upperarm01.L','lowerarm01.L','wrist.L','finger3-1.L','head')];print('REST',LEN,KNUCK,[round(x,3) for x in PB['toe3-1.L'].tail])

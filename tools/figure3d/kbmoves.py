@@ -3,8 +3,9 @@ seg: one (seconds, u -> pose key) per keyframe in the app's own list, so the fig
 cam: azimuth, distance, camera height, look-at height, look-at y."""
 import math
 cos=lambda u:.5-.5*math.cos(math.pi*u)
-snap=lambda u:1-(1-u)**2.6
-drop=lambda u:u**1.8
+# quick out of the hike and back into it, but always slowing to a stop before turning round, or the figure jolts
+snap=lambda u:cos(1-(1-u)**1.5)
+drop=lambda u:cos(u**1.5)
 sn=lambda d:math.sin(math.radians(d));cs=lambda d:math.cos(math.radians(d))
 MOVES={}
 def phase(mv,t):
@@ -30,7 +31,7 @@ def tween(keys,p):
         o[k]=tuple(v)
     return o
 K=lambda base,**kw:{**base,**kw}
-STAND=.942;FZ=.074
+STAND=.932;FZ=.074
 
 def foot(A,sd,ball,yaw,pitch,pole,flat=True):
     """places a foot by the ball of the foot, heel lifted by `pitch` degrees, toes staying flat"""
@@ -46,7 +47,7 @@ def hinge(A,h,ax=.205):
     b=1-h
     A.torso((0,-.004+.225*b,STAND-.150*b),-2+64*b,1+60*b,34*b)
     for sd in('.L','.R'): A.leg(sd,(ax,0,FZ),yaw=14,pole=(.16,-1,0))
-hips=lambda e:1-(1-e)**1.9
+hips=lambda e:1-(1-e)**1.7
 def swing2(A,e):
     hinge(A,hips(e));V=A.Vector
     f=-50+134*e;s=(A.shoulder('.L')+A.shoulder('.R'))/2
@@ -78,13 +79,15 @@ MOVES['pushup']=dict(seg=[(.8,go(0,1)),(.8,go(1,0))],pose=pushup,bell=False,cam=
     primary=['chest','triceps'],secondary=['delts','abs'])
 
 # ---- clean, squat, press (one arm)
-SQ=lambda s:dict(hip=(-.012+.205*s+.02*math.sin(math.pi*s),.945-.475*s),lean=(2+29*s,2+24*s,6*s))
+SQ=lambda s:dict(hip=(-.004+.197*s+.02*math.sin(math.pi*s),STAND-.462*s),lean=(-2+33*s,1+25*s,6*s))   # starts exactly where hinge() ends
 HANG=dict(w=(-.150,.300,-.330),pole=(.6,.6,-.3),fd=(0,.62,-.78),pn=(-.25,.78,.62),flip=(0,))
 RACK=dict(w=(-.062,-.165,-.075),pole=(.35,-.15,-1),fd=(-.22,-.12,1),pn=(-.80,.60,-.05),flip=(122,))
 OVER=dict(w=(.012,.012,.520),pole=(1,-.35,0),fd=(-.02,.02,1),pn=(-.45,-1,0),flip=(122,))
 FREE_BACK=dict(fw=(.17,.26,-.42),ff=(.15,.45,-.9));FREE_SIDE=dict(fw=(.20,-.09,-.455),ff=(.10,-.22,-1));FREE_FWD=dict(fw=(.18,-.36,-.27),ff=(.05,-.9,-.35))
-CL=[(0,K(HANG,**FREE_BACK)),(.42,dict(w=(-.075,-.290,-.395),pole=(.8,.6,-.35),fd=(-.05,-.55,-.85),pn=(-.55,.70,-.45),flip=(12,),fw=(.20,.03,-.47),ff=(.12,.1,-1))),
-    (.74,dict(w=(-.030,-.270,-.190),pole=(.75,.25,-.7),fd=(-.12,-.72,.50),pn=(-.85,.15,-.35),flip=(62,),**FREE_SIDE)),(1,K(RACK,**FREE_SIDE))]
+CL=[(0,K(HANG,**FREE_BACK)),(.48,dict(w=(-.075,-.290,-.375),pole=(.8,.6,-.35),fd=(-.05,-.55,-.85),pn=(-.55,.70,-.45),flip=(24,),fw=(.20,.03,-.47),ff=(.12,.1,-1))),
+    (.77,dict(w=(-.045,-.255,-.200),pole=(.75,.25,-.7),fd=(-.12,-.80,.35),pn=(-.85,.25,-.35),flip=(74,),**FREE_SIDE)),(1,K(RACK,**FREE_SIDE))]
+csnap=lambda u:cos(1-(1-u)**1.15)          # gentler than the swing: the bell also has to turn over the wrist
+cdrop=lambda u:cos(u**1.15)
 def one_arm(A,k):
     kind,e=k
     if kind=='clean': hinge(A,hips(e));p=tween(CL,e)
@@ -96,7 +99,7 @@ def one_arm(A,k):
     A.bell_in_hand('.L',p['flip'][0])
     s=A.shoulder('.R');A.arm('.R',(-s.x+p['fw'][0],s.y+p['fw'][1],s.z+p['fw'][2]),(.5,1,-.1),p['ff'],(-1,.1,.05),curl=.4,thumb=.4)
 seg_=lambda kind,a,b,e=cos:lambda u:(kind,a+(b-a)*e(u))
-MOVES['x_csp']=dict(seg=[(.6,seg_('clean',0,1,snap)),(.8,seg_('squat',0,1)),(.8,seg_('squat',1,0)),(.6,seg_('press',0,1)),(.6,seg_('press',1,0)),(.5,seg_('clean',1,0,drop))],
+MOVES['x_csp']=dict(seg=[(.6,seg_('clean',0,1,csnap)),(.8,seg_('squat',0,1)),(.8,seg_('squat',1,0)),(.6,seg_('press',0,1)),(.6,seg_('press',1,0)),(.5,seg_('clean',1,0,cdrop))],
     pose=one_arm,cam=(48,5.7,1.45,1.10,-.05),fixed=['foot.L','foot.R'],primary=['glutes','quads','delts.L'],secondary=['hams','triceps.L','abs'])
 
 # ---- Turkish get-up: 0 lying, 1 elbow, 2 hand, 3 half-kneeling, 4 standing. The left foot stays put until the end
@@ -106,8 +109,8 @@ G=[(0,dict(hip=(0,.26,.115),spine=(-90,-90,-78),yaw=(0,),roll=(0,),ll=(.04,-.25,
    (1,dict(hip=(0,.26,.115),spine=(-52,-44,-26),yaw=(17,),roll=(16,),ll=(.08,-.5,1),rb=(.26,-.72,.202),rf=(6,-78),rp=(.0,-.25,1),rw=(.44,.34,.050),re=(.15,1,-.4),rfd=(.35,-.95,0),rpn=(0,0,-1))),
    (1.35,dict(hip=(0,.26,.118),spine=(-40,-33,-18),yaw=(16,),roll=(14,),ll=(.08,-.6,1),rb=(.26,-.72,.202),rf=(6,-78),rp=(.0,-.25,1),rw=(.44,.46,.080),re=(.3,1,.1),rfd=(.60,-.80,-.1),rpn=(0,0,-1))),
    (2,dict(hip=(0,.26,.120),spine=(-30,-22,-10),yaw=(14,),roll=(9,),ll=(.10,-.7,1),rb=(.26,-.72,.202),rf=(6,-78),rp=(.0,-.25,1),rw=(.42,.58,.055),re=(.4,1,.1),rfd=(.85,.35,-.1),rpn=(0,0,-1))),
-   (2.3,dict(hip=(-.02,.22,.345),spine=(-22,-16,-6),yaw=(16,),roll=(16,),ll=(.14,-.8,.9),rb=(.24,-.50,.190),rf=(4,-52),rp=(.15,-.35,1),rw=(.42,.58,.055),re=(.4,1,.1),rfd=(.85,.35,-.1),rpn=(0,0,-1))),
-   (2.6,dict(hip=(-.02,.17,.430),spine=(-4,2,4),yaw=(14,),roll=(20,),ll=(.14,-.9,.8),rb=(.17,.12,.120),rf=(2,18),rp=(.10,-.9,.1),rw=(.42,.56,.075),re=(.4,1,.1),rfd=(.80,.35,-.3),rpn=(0,.1,-1))),
+   (2.33,dict(hip=(-.02,.22,.345),spine=(-22,-16,-6),yaw=(16,),roll=(16,),ll=(.14,-.8,.9),rb=(.24,-.50,.190),rf=(4,-52),rp=(.15,-.35,1),rw=(.42,.58,.055),re=(.4,1,.1),rfd=(.85,.35,-.1),rpn=(0,0,-1))),
+   (2.6,dict(hip=(-.02,.17,.430),spine=(-4,2,4),yaw=(14,),roll=(20,),ll=(.14,-.9,.8),rb=(.19,-.02,.135),rf=(2,2),rp=(.10,-.9,.1),rw=(.42,.56,.075),re=(.4,1,.1),rfd=(.80,.35,-.3),rpn=(0,.1,-1))),
    (3,dict(hip=(0,.13,.505),spine=(1,2,0),yaw=(0,),roll=(0,),ll=(.10,-1,.6),rb=(.12,.52,.050),rf=(2,58),rp=(0,-1,-.6),rw=(.27,.12,.520),re=(.5,1,-.1),rfd=(.05,-.25,-1),rpn=(-1,0,0))),
    (3.35,dict(hip=(.02,-.05,.690),spine=(15,11,2),yaw=(0,),roll=(0,),ll=(.10,-1,.4),rb=(.12,.44,.050),rf=(2,56),rp=(0,-1,-.2),rw=(.29,.02,.770),re=(.5,1,-.1),rfd=(.08,-.35,-1),rpn=(-1,0,0))),
    (3.7,dict(hip=(.03,-.24,.880),spine=(6,5,1),yaw=(0,),roll=(0,),ll=(.08,-1,.2),rb=(.14,.00,.110),rf=(6,34),rp=(0,-1,0),rw=(.31,-.18,.960),re=(.5,1,-.1),rfd=(.08,-.3,-1),rpn=(-1,0,0))),

@@ -5,7 +5,6 @@ import * as T from './three.min.js';
 const SKIN=[180,188,203],SHORTS=[44,58,88],PRI=[232,50,31],SEC=[240,146,90],LINE=[58,15,22];
 const rgb=c=>'vec3('+lin(c).map(v=>(v/255).toFixed(4)).join()+')';
 const lin=c=>c.map(v=>{v/=255;return 255*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));});
-const FPS=30;                       // enough for smooth movement, and half the work of 60
 
 async function read(url){
   const r=await fetch(url);if(!r.ok)throw new Error('figure '+r.status);
@@ -69,8 +68,8 @@ export async function load(url=new URL('figure.kb3',import.meta.url)){
     for(let i=0;i<V;i++){const p=a[i],q=b[i]*(1-p);c[i*3]=p*255;c[i*3+1]=q*255;c[i*3+2]=groove[i]*Math.min(1,Math.max(p,q)*3)*.42;}
     light.needsUpdate=true;
   }
-  let cur=null,last=-1e9,shown=null;
-  const qa=new T.Quaternion(),qb=new T.Quaternion(),S=1/32767;
+  let cur=null,shown=null;
+  const S=1/32767;
   const quat=(q,a,i)=>q.set(a[i]*S,a[i+1]*S,a[i+2]*S,a[i+3]*S);
   function frame(){
     const [az,dist,cz,lz,ly]=cur.m.cam,r=az*Math.PI/180;
@@ -78,31 +77,52 @@ export async function load(url=new URL('figure.kb3',import.meta.url)){
     const s=r-.35;sun.position.set(Math.sin(s)*3.2,4.4,Math.cos(s)*3.2-ly);   // light comes from beside the camera
     rim.position.set(Math.sin(s+2.7)*3.4,2.4,Math.cos(s+2.7)*3.4);sun.target.position.set(0,.3,-ly);
   }
+  // A smooth curve through the stored steps (Catmull-Rom). Straight lines between them make fast moves judder.
+  function pose(t){
+    const {m,rot,root,bp,bq}=cur,n=m.n,u=((t%m.dur)+m.dur)%m.dur/m.dur*n,i=Math.floor(u)%n,f=u-Math.floor(u),f2=f*f,f3=f2*f;
+    const s0=(i+n-1)%n,s2=(i+1)%n,s3=(i+2)%n,w0=(-f3+2*f2-f)/2,w1=(3*f3-5*f2+2)/2,w2=(-3*f3+4*f2+f)/2,w3=(f3-f2)/2;
+    const at4=(a,w,k)=>(a[s0*w+k]*w0+a[i*w+k]*w1+a[s2*w+k]*w2+a[s3*w+k]*w3)*S;
+    const turn=(q,a,w,k)=>q.set(at4(a,w,k),at4(a,w,k+1),at4(a,w,k+2),at4(a,w,k+3)).normalize();
+    for(let b=0,w=m.moving.length*4;b<m.moving.length;b++)turn(bones[m.moving[b]].quaternion,rot,w,b*4);
+    bones[0].position.set(at4(root,3,0)*4,at4(root,3,1)*4,at4(root,3,2)*4);
+    if(bp){bell.position.set(at4(bp,3,0)*4,at4(bp,3,1)*4,at4(bp,3,2)*4);turn(bell.quaternion,bq,4,0);}
+  }
   let size=[0,0];
-  const stats={frames:0,secs:0,slow:0,prev:0};
+  /* ---- pace: draw on every screen refresh up to 90 Hz, on every second one above that. An even beat matters more than
+     a high number. If the phone can't keep up, first draw fewer pixels, then halve the rate. ---- */
+  const stats={frames:0,secs:0,slow:0,prev:0,target:60};
+  const gaps=[];let level=0,ticks=0,seen=0,fastest=1e3;
+  function due(now){
+    const gap=now-seen;seen=now;ticks++;
+    if(gap>0&&gap<200)gaps.push(gap);
+    if(gaps.length>=60){
+      const mid=gaps.sort((a,b)=>a-b)[30];gaps.length=0;fastest=Math.min(fastest,mid);
+      if(level<2&&mid>Math.max(19,fastest*1.4))level++;
+    }
+    const hz=1000/Math.min(fastest,1e3/60),every=Math.max(1,Math.round(hz/75))*(level>1?2:1);stats.target=Math.round(hz/every);
+    return ticks%every===0;
+  }
   const F={
     canvas,stats,ids:Object.keys(h.moves),has:id=>!!h.moves[id],durOf:id=>h.moves[id].dur,lost:false,
+    // where joints and the bell are at time t, for measuring smoothness in the tests
+    points(t,names){pose(t);fig.updateMatrixWorld(true);bell.updateMatrixWorld(true);const v=new T.Vector3();return names.map(n=>(n==='bell'?bell:bones[h.bones.findIndex(b=>b.n===n)]).getWorldPosition(v).toArray());},
     // flip mirrors the picture, so one set of poses does both sides
     show(id,flip,bellColour){
-      const m=h.moves[id];canvas.style.transform=flip?'scaleX(-1)':'';iron.color.set(bellColour||'#ffd166');stats.prev=0;last=-1e9;shown=null;
+      const m=h.moves[id];canvas.style.transform=flip?'scaleX(-1)':'';iron.color.set(bellColour||'#ffd166');stats.prev=0;shown=null;
       if(cur&&cur.id===id)return;
       cur={id,m,rot:at(Int16Array,m.rot,m.n*m.moving.length*4),root:at(Int16Array,m.root,m.n*3),bp:m.bell&&at(Int16Array,m.bell[0],m.n*3),bq:m.bell&&at(Int16Array,m.bell[1],m.n*4)};
       const fix=at(Int16Array,m.fix,m.still.length*4);m.still.forEach((b,i)=>quat(bones[b].quaternion,fix,i*4).normalize());
       bell.visible=!!m.bell;paint(m);frame();
     },
-    // t: seconds into the move; now: clock time, used to hold the frame rate down
+    // t: seconds into the move; now: the screen refresh time. Call once per refresh
     draw(t,now){
-      if(!cur||F.lost||now-last<1000/FPS-4)return false;
+      if(!cur||F.lost||(!due(now)&&shown!==null))return false;
       if(t===shown&&canvas.clientWidth===size[0]&&canvas.clientHeight===size[1]){stats.prev=0;return false;}   // paused: nothing to redraw
-      if(stats.prev&&now-stats.prev<1000){const d=now-stats.prev;stats.frames++;stats.secs+=d/1000;if(d>50)stats.slow++;}
-      stats.prev=last=now;
-      const w=canvas.clientWidth,ht=canvas.clientHeight,d=Math.min(2,window.devicePixelRatio||1);if(!w||!ht)return false;shown=t;size=[w,ht];
+      if(stats.prev&&now-stats.prev<1000){const d=now-stats.prev;stats.frames++;stats.secs+=d/1000;if(d>1700/stats.target)stats.slow++;}
+      stats.prev=now;
+      const w=canvas.clientWidth,ht=canvas.clientHeight,d=Math.min(level?1.5:2,window.devicePixelRatio||1);if(!w||!ht)return false;shown=t;size=[w,ht];
       if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(ht*d)){gl.setPixelRatio(d);gl.setSize(w,ht,false);cam.aspect=w/ht;cam.updateProjectionMatrix();}
-      const {m,rot,root,bp,bq}=cur,u=((t%m.dur)+m.dur)%m.dur/m.dur*m.n,i=Math.floor(u)%m.n,j=(i+1)%m.n,f=u-Math.floor(u),nb=m.moving.length;
-      for(let b=0;b<nb;b++){quat(qa,rot,(i*nb+b)*4);quat(qb,rot,(j*nb+b)*4);bones[m.moving[b]].quaternion.copy(qa).slerp(qb,f).normalize();}
-      const L=(a,k)=>(a[i*3+k]+(a[j*3+k]-a[i*3+k])*f)*S*4;
-      bones[0].position.set(L(root,0),L(root,1),L(root,2));
-      if(bp){bell.position.set(L(bp,0),L(bp,1),L(bp,2));quat(qa,bq,i*4);quat(qb,bq,j*4);bell.quaternion.copy(qa).slerp(qb,f).normalize();}
+      pose(t);
       gl.render(scene,cam);return true;
     }
   };
