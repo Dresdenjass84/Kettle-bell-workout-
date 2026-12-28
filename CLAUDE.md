@@ -12,10 +12,12 @@ A phone-first web app for timed kettlebell circuits. It's for Jass, who trains a
 |---|---|
 | `index.html` | The whole app: CSS, markup and JS in one file, about 1,000 lines |
 | `manifest.webmanifest` | Settings that make it installable: name, icons, full screen, portrait |
-| `sw.js` | Service worker for offline use. Fetches from the network first and falls back to its cache. Its cache name is `kb-v7`. It also precaches the font files, so the app looks right offline |
+| `sw.js` | Service worker for offline use. Fetches from the network first and falls back to its cache. Its cache name is `kb-v11`. It also precaches the font files, so the app looks right offline |
 | `fonts/` | Self-hosted Barlow and Barlow Condensed (Latin subset, woff2), with the font licence in `OFL.txt` |
 | `icon-192.png`, `icon-512.png` | App icons: an orange kettlebell on dark `#101216` |
 | `netlify.toml` | Netlify settings: publish the repo root, no build, never cache `sw.js`, and security headers (CSP, nosniff, no referrer, permissions policy) for every file, and a one-year cache for `fonts/` |
+| `fig3d/` | 3D figure trial: `fig3d.js` (player), `figure.kb3` (gzipped figure, muscle map and baked moves), `three.min.js` (three.js 0.188.0, cut down) |
+| `tools/figure3d/` | Scripts that build `figure.kb3`. Not needed to run the app |
 | `tests/` | Playwright checks (see Testing) |
 
 ## Requirements agreed with the user (don't change without asking)
@@ -86,6 +88,18 @@ A phone-first web app for timed kettlebell circuits. It's for Jass, who trains a
    - **Finishing:** `finish(complete)` saves the history entry, but only for sessions longer than 60 s. `setupRating()` wires the rating buttons; `nudge(dir)` works out the next setting change.
 8. **Test hook:** `window.KB = {MOVES, WARM, COOL, ALL, buildWorkout, sequence, fitPlan, fk, setSpeed, PL, poseAt, makeFig, swapMove, stepAt, settings, nudge}`. Keep it, because the tests depend on it.
 
+## 3D figure (trial)
+
+Jass agreed on 2026-12-27 to go beyond a single file for this, and to start with a five-move trial on a branch. Five moves (`swing2`, `gobsquat`, `pushup`, `tgu`, `x_csp`) are drawn in 3D with the working muscles in red and the helping ones in orange. **Whether to convert the rest depends on how the trial runs on Jass's phone.**
+
+- **Loading:** `load3d()` imports `fig3d/fig3d.js` in the background. Any failure keeps the stick figure, including on `file://`, where modules can't load.
+- **Drawing:** `place3d(svg)` swaps in one shared canvas for the SVG when `has3d(m)`; `drop3d(svg)` puts the SVG back. `tick()` passes the canvas the same clock, so pausing and voice calls work the same way. It draws on every screen refresh (every second one above 90 Hz), backs off if the phone is slow (`due()` in `fig3d.js`), and stops while paused.
+- **Sides:** poses are baked for the left and the canvas is flipped for the right.
+- **Timing:** the baked length must equal the total of the move's `kf` seconds. If you change `kf`, rebuild (see `tools/figure3d/README.md`).
+- **Setting:** `settings.fig3d`, on by default. Thumbnails are still stick figures.
+- **Trial workout:** Moves → 3D trial → Start. `trialWorkout()` is a fixed 20 minutes. The summary shows the frame rate and battery level, which aren't stored or sent.
+- **Form:** no trainer or physio has checked the 3D poses.
+
 ## Deploying
 
 - **Method:** the Netlify site is linked to this repo. Every push to `main` deploys automatically, with no build command and the repo root as the publish folder. Work on other branches doesn't go live until it's merged into `main`.
@@ -101,6 +115,7 @@ You need Python 3 with Playwright (`pip install playwright && playwright install
 ```bash
 python3 tests/check_timing.py   # every length × focus × interval × round-rest × difficulty × finisher × kit (10 kg only, with 16 kg, without the chair) combination: exact length before and after swaps, finisher present and not repeating a circuit move, no move the kit can't do (before and after swaps), no repeated moves, ladders keep the one-sided setting
 python3 tests/render_moves.py   # draws every move's keyframes to tests/out/moves.png so you can look at them
+python3 tests/check_3d.py       # 3D figure over http with the live security headers: five moves draw, timing matches, sides mirror, pause, fallbacks
 python3 tests/run_through.py    # phone-sized run: setup → preview → swap → play at 60–400× speed → summary → history → moves, checks the finisher ran and the rating buttons (change, Undo, saved rating), then a Brutal workout to check complex steps in both voice modes, and that 16 kg labels show once the 16 kg is switched on; fails on JS errors
 ```
 
@@ -114,7 +129,7 @@ Look at `moves.png` after any change to poses. A bad angle usually shows up as a
 - **History:** stays on one device and is lost if Chrome's site data is cleared. There's no export yet.
 - **Voice:** depends on the phone's text-to-speech engine.
 - **Complex voice on the phone:** move-by-move calls were only tested in desktop Chrome with speech stubbed. Android text-to-speech can lag or drop short words; check on the real phone.
-- **Suggested to the user, not built yet:** highlighting the working muscles on the figure.
+- **Muscle highlighting:** only on the five 3D trial moves.
 - **Rating levers:** the rating never touches length, focus or a custom work/rest setting. At the top of every lever it suggests a heavier bell.
 - **Ideas the user hasn't asked for yet:**
   - history export/import (JSON)
@@ -135,9 +150,9 @@ Reviewed on 2026-11-14. The app is a static page in Chrome's sandbox: it opens n
 
 ## Working rules for this repo
 
-- Keep it **one static file plus the PWA files**, with no build step, unless the user agrees otherwise.
+- Keep it **one static file plus the PWA files and `fig3d/`**, with no build step in the app and nothing loaded from other sites, unless the user agrees otherwise.
 - Use British English in the interface text.
-- Run all three test scripts before committing changes to timing, the generator or poses.
+- Run all the test scripts before committing changes to timing, the generator or poses.
 - Never weaken the exact-length guarantee.
 
 ## Changelog
@@ -153,3 +168,8 @@ Reviewed on 2026-11-14. The app is a static page in Chrome's sandbox: it opens n
 - **2026-11-14:** security review. Added security headers in `netlify.toml`, escaped stored history before display, and made the app ignore malformed history entries. Cache bumped to `kb-v5`.
 - **2026-11-14:** fonts self-hosted instead of loaded from Google Fonts, CSP tightened to the site's own files only, fonts precached for offline use. Cache bumped to `kb-v6`.
 - **2026-11-22:** kit setting (16 kg bell, chair), bell weight per move shown in the preview, player and voice, 16 calisthenics moves with ladders, chairs drawn in the figures, contact pinning and a pose solver in the figure engine. Cache bumped to `kb-v7`.
+- **2026-12-27:** 3D figure trial for five moves, with muscle highlighting, an On/Off setting and a trial workout. Cache bumped to `kb-v8`.
+- **2026-12-27:** smoother 3D movement after Jass found it jittery: swings and cleans slow before turning round, stored steps are joined by a curve, and drawing follows the screen's own refresh rate. Cache bumped to `kb-v9`.
+- **2026-12-27:** 3D fixes after Jass's second look. Turkish get-up: the collarbone and shoulder blade now rise with the arm, and the trunk stacks the bell shoulder over the supporting arm. Clean, squat, press: the parts overlap instead of stopping between each, and the hand turns round the handle smoothly. Cache bumped to `kb-v10`.
+- **2026-12-28:** Turkish get-up: the knee now lands while the hand is still planted, and the body rises afterwards in one even movement. First phone run of the 3D trial: 60 frames a second, 0.1% slow frames, 54% to 50% battery over 20 minutes. Cache bumped to `kb-v11`.
+- **Known, not a bug in the app:** Netlify adds its own review toolbar (the Netlify Drawer) to preview links. The app's security policy blocks it, so a grey strip with a broken-page icon shows at the bottom. Don't loosen the policy for it.
